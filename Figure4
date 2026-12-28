@@ -1,0 +1,102 @@
+"""
+Figure 4: median burned area percentile (BAp) of each hydroclimatic
+sequence across the climate-fire space of the ecoregions.
+
+x: correlation between antecedent SPEI12 and log10 fire-season BA
+y: correlation between concurrent SPEI3 and log10 fire-season BA
+(Pearson, 2001-2024, one value per ecoregion).
+
+Bins are 0.25 wide. Only bins with at least three ecoregions are shown,
+and the same set of bins is used in every panel.
+"""
+
+from pathlib import Path
+
+import pandas as pd
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy import stats
+
+DATA_FILE = Path("data/wtd_ecoregion_values.csv")
+OUT_FIG = Path("figures/Fig4.png")
+
+N_BINS = 8          # -1 to 1 in 0.25 steps
+MIN_ECO = 3
+
+PANELS = [
+    ("WTW", "Wet → Wet (WTW)"),
+    ("WTN", "Wet → Neutral (WTN)"),
+    ("WTD", "Wet → Dry (WTD)"),
+    ("NTW", "Neutral → Wet (NTW)"),
+    ("NTN", "Neutral → Neutral (NTN)"),
+    ("NTD", "Neutral → Dry (NTD)"),
+    ("DTW", "Dry → Wet (DTW)"),
+    ("DTN", "Dry → Neutral (DTN)"),
+    ("DTD", "Dry → Dry (DTD)"),
+]
+
+df = pd.read_csv(DATA_FILE)
+df = df[np.isfinite(df["r_ant"]) & np.isfinite(df["r_con"])].copy()
+x = df["r_ant"].to_numpy(float)
+y = df["r_con"].to_numpy(float)
+print(f"Ecoregions with both correlations: {len(df)}")
+
+# bins kept in every panel: at least MIN_ECO ecoregions in correlation space
+counts = stats.binned_statistic_2d(x, y, np.ones_like(x), statistic="count",
+                                   bins=N_BINS, range=[[-1, 1], [-1, 1]])
+drop = counts.statistic < MIN_ECO
+print(f"Bins shown: {np.sum(~drop)} of {N_BINS * N_BINS}")
+
+bounds = [0, 20, 40, 50, 60, 80, 100]
+cmap = plt.colormaps["RdBu_r"].resampled(len(bounds) - 1)
+cmap.set_bad("white")
+norm = mcolors.BoundaryNorm(bounds, cmap.N)
+X, Y = np.meshgrid(counts.x_edge, counts.y_edge)
+
+fig, axes = plt.subplots(3, 3, figsize=(20, 18))
+axes = axes.ravel()
+
+for i, (key, title) in enumerate(PANELS):
+    ax = axes[i]
+    z = df[f"bap_{key}"].to_numpy(float)
+    ok = np.isfinite(z)
+    med = stats.binned_statistic_2d(x[ok], y[ok], z[ok], statistic="median",
+                                    bins=N_BINS, range=[[-1, 1], [-1, 1]])
+    zm = np.ma.masked_where(drop | ~np.isfinite(med.statistic), med.statistic)
+    ax.pcolormesh(X, Y, zm.T, cmap=cmap, norm=norm, edgecolors="black",
+                  linewidth=0.5, shading="flat")
+
+    ax.set_title(f"({chr(97 + i)}) {title}", fontsize=18, fontweight="bold")
+    ax.axvline(0, color="black", linewidth=2.0, alpha=0.9, zorder=4)
+    ax.axhline(0, color="black", linewidth=2.0, alpha=0.9, zorder=4)
+    ax.set_xlim(-1, 1)
+    ax.set_ylim(-1, 1)
+    ticks = [-1.0, -0.5, 0.0, 0.5, 1.0]
+    ax.set_xticks(ticks)
+    ax.set_yticks(ticks)
+    if i >= 6:
+        ax.set_xlabel("Antecedent 12-month SPEI correlation", fontsize=16, fontweight="bold")
+    if i % 3 == 0:
+        ax.set_ylabel("Concurrent 3-month SPEI correlation", fontsize=16, fontweight="bold")
+    ax.tick_params(labelsize=14, width=1.5)
+    for lab in ax.get_xticklabels() + ax.get_yticklabels():
+        lab.set_fontweight("bold")
+    for spine in ax.spines.values():
+        spine.set_linewidth(1.5)
+
+plt.tight_layout(rect=[0, 0.08, 1, 1], pad=3.0, w_pad=3.0, h_pad=3.5)
+
+cax = fig.add_axes([0.25, 0.065, 0.50, 0.02])
+cb = fig.colorbar(plt.cm.ScalarMappable(cmap=cmap, norm=norm), cax=cax,
+                  orientation="horizontal")
+cb.set_ticks(bounds)
+cb.ax.set_xticklabels([str(b) for b in bounds], fontweight="bold")
+cb.ax.tick_params(labelsize=15, width=2.0, length=7)
+cb.ax.text(1.02, 0.52, "Median BA percentile", fontsize=16, fontweight="bold",
+           transform=cb.ax.transAxes, va="center", ha="left")
+
+OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
+fig.savefig(OUT_FIG, dpi=600, bbox_inches="tight")
+plt.close(fig)
+print(f"Saved {OUT_FIG}")
