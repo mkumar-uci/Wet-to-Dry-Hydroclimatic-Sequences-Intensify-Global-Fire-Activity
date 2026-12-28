@@ -1,0 +1,146 @@
+"""
+Figure 1: ecoregion mean burned area percentile (BAp) for the WTD, WTN,
+NTD and DTD sequences (antecedent SPEI12, concurrent SPEI3), with a
+boxplot of the ecoregion values in panel (e).
+
+Asterisks mark sequences for which the median BAp during WTD is
+significantly higher (one-sided paired bootstrap, 10,000 resamples,
+p < 0.05).
+"""
+
+from pathlib import Path
+
+import cartopy.crs as ccrs
+import geopandas as gpd
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
+
+DATA_FILE = Path("data/wtd_ecoregions.shp")
+OUT_FIG = Path("figures/Fig1.png")
+
+KEYS = ["WTD", "WTN", "NTD", "DTD"]
+LABELS = {"WTD": "Wet→Dry", "WTN": "Wet→Neutral", "NTD": "Neutral→Dry", "DTD": "Dry→Dry"}
+COLORS = {"WTD": "#f47b6a", "WTN": "#7db0d1", "NTD": "#f5b76d", "DTD": "#8bc4b6"}
+
+N_BOOT = 10000
+SEED = 42
+
+
+def paired_median_pvalue(x, y, n_boot=N_BOOT, seed=SEED):
+    """One-sided p-value for median(x) > median(y), resampling ecoregions."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    x, y = x[ok], y[ok]
+    n = len(x)
+    if n < 3:
+        return np.nan
+    rng = np.random.default_rng(seed)
+    diffs = np.empty(n_boot)
+    for i in range(n_boot):
+        idx = rng.integers(0, n, size=n)
+        diffs[i] = np.median(x[idx]) - np.median(y[idx])
+    return float(np.mean(diffs <= 0))
+
+
+gdf = gpd.read_file(DATA_FILE)
+gdf = gdf.to_crs(4326)
+print(f"Ecoregions: {len(gdf)}")
+
+bounds = np.array([0, 20, 40, 60, 70, 80, 90, 100])
+cmap = mcolors.ListedColormap(
+    ["#ffffe5", "#fff7bc", "#fee391", "#fec44f", "#fe9929", "#ec7014", "#cc4c02"]
+)
+norm = mcolors.BoundaryNorm(bounds, ncolors=cmap.N, clip=True)
+
+fig = plt.figure(figsize=(11.0, 10.0))
+proj = ccrs.Robinson()
+
+# panels (a)-(d)
+w, h = 0.46, 0.22
+map_axes = [
+    fig.add_axes([0.03, 0.73, w, h], projection=proj),
+    fig.add_axes([0.53, 0.73, w, h], projection=proj),
+    fig.add_axes([0.03, 0.47, w, h], projection=proj),
+    fig.add_axes([0.53, 0.47, w, h], projection=proj),
+]
+
+for letter, ax, key in zip("abcd", map_axes, KEYS):
+    gdf.plot(
+        column=f"bap_{key}",
+        ax=ax,
+        transform=ccrs.PlateCarree(),
+        cmap=cmap,
+        norm=norm,
+        linewidth=0.10,
+        edgecolor="black",
+        missing_kwds={"color": "white"},
+    )
+    ax.set_global()
+    ax.set_ylim(-6.2e6, 8625154.47)  # crop Antarctica
+    ax.coastlines(linewidth=0.45, color="black")
+    ax.set_aspect("equal")
+    ax.set_title(f"({letter}) {LABELS[key]}", fontsize=12, fontweight="bold", pad=5)
+
+cax = fig.add_axes([0.25, 0.43, 0.50, 0.015])
+sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+cb = fig.colorbar(sm, cax=cax, orientation="horizontal")
+cb.set_ticks(bounds)
+cb.ax.set_xticklabels([f"{v:g}" for v in bounds], fontweight="bold")
+cb.ax.tick_params(labelsize=8.5, width=1.0, length=3, pad=1.0)
+cb.outline.set_linewidth(0.7)
+cb.ax.text(1.06, 0.5, "BA percentile", fontsize=10, fontweight="bold",
+           transform=cb.ax.transAxes, va="center", ha="left")
+
+# panel (e)
+ax = fig.add_axes([0.20, 0.15, 0.60, 0.22])
+box_data = [gdf[f"bap_{k}"].dropna().to_numpy() for k in KEYS]
+
+bp = ax.boxplot(
+    box_data,
+    positions=[1, 2, 3, 4],
+    patch_artist=True,
+    showfliers=False,
+    widths=0.55,
+    medianprops=dict(color="black", linewidth=2.2),
+    boxprops=dict(linewidth=1.8),
+    whiskerprops=dict(linewidth=1.5),
+    capprops=dict(linewidth=1.5),
+)
+for patch, key in zip(bp["boxes"], KEYS):
+    patch.set_facecolor(COLORS[key])
+    patch.set_edgecolor("black")
+    patch.set_alpha(0.85)
+
+ax.set_xticks([1, 2, 3, 4])
+ax.set_xticklabels([LABELS[k] for k in KEYS], fontsize=13, fontweight="bold")
+ax.set_ylabel("BA percentile", fontsize=13, fontweight="bold")
+ax.set_title("(e) Median burned area across ecoregions", fontsize=13, fontweight="bold")
+ax.set_ylim(0, 105)
+ax.axhline(50, color="grey", linewidth=0.8, linestyle="--")
+for lab in ax.get_yticklabels():
+    lab.set_fontweight("bold")
+    lab.set_fontsize(13)
+for spine in ax.spines.values():
+    spine.set_linewidth(1.5)
+
+print("\nMedian BAp across ecoregions")
+for k in KEYS:
+    print(f"  {k}: {np.median(gdf[f'bap_{k}'].dropna()):.2f}")
+
+print("\nWTD vs other sequences (one-sided paired bootstrap)")
+wtd = gdf["bap_WTD"].to_numpy(float)
+n_sig = 0
+for key in KEYS[1:]:
+    p = paired_median_pvalue(wtd, gdf[f"bap_{key}"].to_numpy(float))
+    print(f"  WTD vs {key}: p = {p:.4f}")
+    if np.isfinite(p) and p < 0.05:
+        ax.text(1.05 + n_sig * 0.13, 88, "*", ha="left", va="center", fontsize=18,
+                fontweight="bold", color=COLORS[key], clip_on=False)
+        n_sig += 1
+
+OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
+fig.savefig(OUT_FIG, dpi=600, bbox_inches="tight")
+plt.close(fig)
+print(f"\nSaved {OUT_FIG}")
