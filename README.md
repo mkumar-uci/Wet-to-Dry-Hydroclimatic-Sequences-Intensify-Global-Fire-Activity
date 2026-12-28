@@ -18,7 +18,7 @@ Python 3.10 or newer, with numpy, pandas, scipy, matplotlib, geopandas and carto
 
 ## Code for Figures
 | Figure | Description |
-| [Figure1](Figure1.py) | Ecoregion mean burned area percentile (BAp) during Wet-to-Dry, Wet-to-Neutral, Neutral-to-Dry and Dry-to-Dry sequences (a-d) and their distribution across ecoregions (e) |
-| [Figure2](Figure2.py) | Median burned area by biome for all nine hydroclimatic sequences |
-| [Figure3](Figure3.py) | Burned area during Wet-to-Dry years relative to the long-term mean, by ecoregion (a), by biome (b) and for all nine sequences (c) |
-| [Figure4](Figure4.py) | Median burned area of each sequence across the space of antecedent and concurrent SPEI-burned area correlations |
+| [Figure1](Figure1) | Ecoregion mean burned area percentile (BAp) during Wet-to-Dry, Wet-to-Neutral, Neutral-to-Dry and Dry-to-Dry sequences (a-d) and their distribution across ecoregions (e) |
+| [Figure2](Figure2) | Median burned area by biome for all nine hydroclimatic sequences |
+| [Figure3](Figure3) | Burned area during Wet-to-Dry years relative to the long-term mean, by ecoregion (a), by biome (b) and for all nine sequences (c) |
+| [Figure4](Figure4) | Median burned area of each sequence across the space of antecedent and concurrent SPEI-burned area correlations |
